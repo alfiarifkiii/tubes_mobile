@@ -12,6 +12,7 @@ class HasilKuisMurid {
   final int benar;
   final int totalSoal;
   final String waktu;
+  final int? durasiPengerjaanDetik; // Khusus Kuis Spesial
 
   const HasilKuisMurid({
     required this.namaMurid,
@@ -20,6 +21,7 @@ class HasilKuisMurid {
     required this.benar,
     required this.totalSoal,
     required this.waktu,
+    this.durasiPengerjaanDetik,
   });
 }
 
@@ -57,8 +59,8 @@ class AppSession {
   static final ValueNotifier<KuisSpesialConfig> kuisSpesial =
       ValueNotifier<KuisSpesialConfig>(
         KuisSpesialConfig(
-          judul: 'Tantangan Cerdas Cermat Mingguan',
-          durasiDetik: 60, // Default 60 detik (1 menit)
+          judul: 'Kuis Spesial dan Raih Peringkat Teratas',
+          durasiDetik: 60, // Default 60 detik
           daftarSoal: [
             const Soal(
               mataPelajaran: 'Kuis Spesial',
@@ -82,25 +84,13 @@ class AppSession {
         ),
       );
 
+  // 1. Riwayat Kuis Reguler
   static final ValueNotifier<List<HasilKuisMurid>> daftarHasilKuis =
-      ValueNotifier<List<HasilKuisMurid>>([
-        const HasilKuisMurid(
-          namaMurid: 'Rina',
-          mataPelajaran: 'Matematika',
-          skor: 80,
-          benar: 4,
-          totalSoal: 5,
-          waktu: 'Hari ini, 09:15',
-        ),
-        const HasilKuisMurid(
-          namaMurid: 'Dimas',
-          mataPelajaran: 'IPA',
-          skor: 100,
-          benar: 5,
-          totalSoal: 5,
-          waktu: 'Hari ini, 10:05',
-        ),
-      ]);
+      ValueNotifier<List<HasilKuisMurid>>([]);
+
+  // 2. Riwayat & Peringkat Kuis Spesial (Terurut: Skor Tertinggi -> Waktu Tercepat)
+  static final ValueNotifier<List<HasilKuisMurid>> daftarHasilKuisSpesial =
+      ValueNotifier<List<HasilKuisMurid>>([]);
 
   static void loginSebagaiMurid(String nama) {
     namaUser = nama.trim().isEmpty ? 'Juara' : nama.trim();
@@ -136,7 +126,6 @@ class AppSession {
     soalAktif.remove(soalTarget);
   }
 
-  // Method khusus pengaturan Kuis Spesial oleh Admin
   static void updateInfoKuisSpesial({
     required String judulBaru,
     required int durasiDetikBaru,
@@ -173,6 +162,8 @@ class AppSession {
     required int skor,
     required int benar,
     required int totalSoal,
+    bool isSpesial = false,
+    int? durasiPengerjaanDetik,
   }) {
     final now = DateTime.now();
     final jam = now.hour.toString().padLeft(2, '0');
@@ -185,8 +176,22 @@ class AppSession {
       benar: benar,
       totalSoal: totalSoal,
       waktu: 'Hari ini, $jam:$menit',
+      durasiPengerjaanDetik: durasiPengerjaanDetik,
     );
 
-    daftarHasilKuis.value = [dataBaru, ...daftarHasilKuis.value];
+    if (isSpesial) {
+      final listTerurut = [...daftarHasilKuisSpesial.value, dataBaru];
+      // Urutkan: Skor tertinggi dulu; jika skor sama, waktu pengerjaan tercepat menang!
+      listTerurut.sort((a, b) {
+        final bandingSkor = b.skor.compareTo(a.skor);
+        if (bandingSkor != 0) return bandingSkor;
+        final waktuA = a.durasiPengerjaanDetik ?? 999999;
+        final waktuB = b.durasiPengerjaanDetik ?? 999999;
+        return waktuA.compareTo(waktuB);
+      });
+      daftarHasilKuisSpesial.value = listTerurut;
+    } else {
+      daftarHasilKuis.value = [dataBaru, ...daftarHasilKuis.value];
+    }
   }
 }

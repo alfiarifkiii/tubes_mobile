@@ -26,7 +26,9 @@ class _KuisPageState extends State<KuisPage> {
 
   // State khusus Timer Kuis Spesial
   bool _isKuisSpesial = false;
+  int _durasiAwalSpesial = 60;
   int _sisaDetik = 0;
+  int _waktuDipakaiDetik = 0;
   bool _waktuHabis = false;
   Timer? _timer;
 
@@ -37,6 +39,7 @@ class _KuisPageState extends State<KuisPage> {
 
   void _mulaiTimerSpesial(int durasiDetik) {
     _hentikanTimer();
+    _durasiAwalSpesial = durasiDetik;
     _sisaDetik = durasiDetik;
     _waktuHabis = false;
 
@@ -105,7 +108,7 @@ class _KuisPageState extends State<KuisPage> {
 
     setState(() {
       _isKuisSpesial = true;
-      _mapelDipilih = 'Kuis Spesial: ${config.judul}';
+      _mapelDipilih = config.judul;
       _warnaAktif = Colors.orange.shade700;
       _soalAktif = List<Soal>.from(config.daftarSoal);
       _nomor = 0;
@@ -142,14 +145,21 @@ class _KuisPageState extends State<KuisPage> {
         ? 0
         : (_skor / _soalAktif.length * 100).round();
 
+    final int durasiTerpakai = _isKuisSpesial
+        ? (_durasiAwalSpesial - _sisaDetik).clamp(1, _durasiAwalSpesial)
+        : 0;
+
     AppSession.catatHasilKuis(
       mataPelajaran: _mapelDipilih!,
       skor: nilaiAkhir,
       benar: _skor,
       totalSoal: _soalAktif.length,
+      isSpesial: _isKuisSpesial,
+      durasiPengerjaanDetik: _isKuisSpesial ? durasiTerpakai : null,
     );
 
     setState(() {
+      _waktuDipakaiDetik = durasiTerpakai;
       _selesai = true;
     });
   }
@@ -194,7 +204,6 @@ class _KuisPageState extends State<KuisPage> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // BANNER KUIS SPESIAL BERBATAS WAKTU DARI ADMIN
                 ValueListenableBuilder<KuisSpesialConfig>(
                   valueListenable: AppSession.kuisSpesial,
                   builder: (context, config, _) {
@@ -255,7 +264,7 @@ class _KuisPageState extends State<KuisPage> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '${config.daftarSoal.length} soal khusus dari Admin • Klik untuk mulai!',
+                                  '${config.daftarSoal.length} soal • Adu cepat masuk peringkat juara!',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 12.5,
@@ -410,7 +419,7 @@ class _KuisPageState extends State<KuisPage> {
     );
   }
 
-  // 2. LAYAR MENGERJAKAN SOAL (DENGAN TIMER UNTUK KUIS SPESIAL)
+  // 2. LAYAR MENGERJAKAN SOAL
   Widget _layarPertanyaan() {
     final s = _soalAktif[_nomor];
     final bool waktuKritis = _isKuisSpesial && _sisaDetik <= 10;
@@ -599,7 +608,7 @@ class _KuisPageState extends State<KuisPage> {
     );
   }
 
-  // 3. LAYAR HASIL & LENCANA
+  // 3. LAYAR HASIL & PAPAN PERINGKAT (KHUSUS KUIS SPESIAL)
   Widget _layarHasilBintang() {
     final nilai = _soalAktif.isEmpty
         ? 0
@@ -636,7 +645,9 @@ class _KuisPageState extends State<KuisPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Hasil $_mapelDipilih sudah tercatat di riwayat nilai.',
+                          _isKuisSpesial
+                              ? 'Diselesaikan dalam $_waktuDipakaiDetik detik! Cek peringkatmu di bawah.'
+                              : 'Hasil $_mapelDipilih sudah tercatat di riwayat nilai.',
                           style: const TextStyle(
                             fontSize: 13.5,
                             color: Color(0xFF4C1D95),
@@ -689,15 +700,115 @@ class _KuisPageState extends State<KuisPage> {
                     Icons.local_fire_department_rounded,
                     Colors.orange,
                   ),
-                  _statKolom(
-                    'Lencana',
-                    '5',
-                    Icons.military_tech_rounded,
-                    Colors.amber.shade700,
-                  ),
+                  if (_isKuisSpesial)
+                    _statKolom(
+                      'Kecepatan',
+                      '${_waktuDipakaiDetik}d',
+                      Icons.speed_rounded,
+                      Colors.green,
+                    )
+                  else
+                    _statKolom(
+                      'Lencana',
+                      '5',
+                      Icons.military_tech_rounded,
+                      Colors.amber.shade700,
+                    ),
                 ],
               ),
             ),
+
+            // Papan Peringkat Langsung Muncul Jika Mengerjakan Kuis Spesial
+            if (_isKuisSpesial) ...[
+              const SizedBox(height: 22),
+              const Text(
+                '🏆 Papan Peringkat Kuis Spesial',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF2D264B),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ValueListenableBuilder<List<HasilKuisMurid>>(
+                valueListenable: AppSession.daftarHasilKuisSpesial,
+                builder: (context, rankingList, _) {
+                  return Column(
+                    children: List.generate(rankingList.length, (idx) {
+                      final item = rankingList[idx];
+                      final rank = idx + 1;
+                      final Color badgeColor = rank == 1
+                          ? Colors.amber
+                          : rank == 2
+                          ? Colors.blueGrey.shade300
+                          : rank == 3
+                          ? Colors.brown.shade300
+                          : const Color(0xFFEDE9FE);
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: ClayCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: badgeColor,
+                                child: Text(
+                                  '#$rank',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 13,
+                                    color: rank <= 3
+                                        ? Colors.white
+                                        : const Color(0xFF7C5CFA),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.namaMurid,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: Color(0xFF2D264B),
+                                      ),
+                                    ),
+                                    Text(
+                                      'Benar ${item.benar}/${item.totalSoal} • Waktu: ${item.durasiPengerjaanDetik ?? 0} detik',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey.shade700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                '${item.skor} Poin',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                  color: Color(0xFF7C5CFA),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  );
+                },
+              ),
+            ],
+
             const SizedBox(height: 24),
             Row(
               children: [
